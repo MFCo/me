@@ -2,25 +2,78 @@
 @tailwind components;
 @tailwind utilities;
 
-@layer utilities {
-  .stroke-text {
-    -webkit-text-stroke: 2px currentColor;
-    -webkit-text-fill-color: transparent;
-  }
-}
-
 html,
 body {
   padding: 0;
   margin: 0;
-  font-family: 'Inter', sans-serif;
+  font-family: var(--font-geist-sans), system-ui, -apple-system, sans-serif;
   scroll-behavior: smooth;
   overflow-x: hidden;
 }
 
+@media (prefers-reduced-motion: reduce) {
+  html,
+  body {
+    scroll-behavior: auto;
+  }
+}
+
 ::selection {
-  background-color: #D4FF00;
-  color: #000;
+  background-color: rgba(232, 184, 146, 0.30);
+  color: inherit;
+}
+
+.gpu-grabbing,
+.gpu-grabbing * {
+  cursor: grabbing !important;
+  user-select: none !important;
+}
+
+/* Subtle tail sway for the little perched black cat */
+@keyframes catTailSway {
+  0%,
+  100% {
+    transform: rotate(-4deg);
+  }
+  50% {
+    transform: rotate(7deg);
+  }
+}
+
+.cat-tail {
+  transform-box: fill-box;
+  transform-origin: 0% 100%;
+  animation: catTailSway 4.8s ease-in-out infinite;
+}
+
+/* Crisp damped bounce when clicking the footer tennis rally icon */
+@keyframes tennisHop {
+  0% {
+    transform: translateY(0) rotate(0deg);
+  }
+  28% {
+    transform: translateY(-9px) rotate(120deg);
+  }
+  56% {
+    transform: translateY(0) rotate(220deg);
+  }
+  76% {
+    transform: translateY(-3.5px) rotate(290deg);
+  }
+  100% {
+    transform: translateY(0) rotate(360deg);
+  }
+}
+
+.tennis-hop {
+  animation: tennisHop 0.65s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .cat-tail,
+  .tennis-hop {
+    animation: none;
+  }
 }
 
 a {
