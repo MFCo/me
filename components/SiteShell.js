@@ -58,7 +58,7 @@ export default function SiteShell({ children }) {
         />
 
         {/* Sticky architectural header aligned to the main 1200px vertical rails */}
-        <header className="sticky top-0 z-30 border-b border-[#161822]/[0.14] dark:border-[#DAE2FA]/[0.16] bg-[#F5F0E8]/90 dark:bg-[#070910]/90 backdrop-blur-md transition-colors duration-500">
+        <header className="sticky top-0 z-30 border-b border-[#161822]/[0.14] dark:border-[#DAE2FA]/[0.16] bg-[#F5F0E8]/[0.96] dark:bg-[#070910]/[0.94] transition-colors duration-500">
           <div className="relative mx-auto flex h-14 w-full max-w-[1200px] items-center justify-between border-x border-[#161822]/[0.14] dark:border-[#DAE2FA]/[0.16] px-5 sm:px-8">
             <Crosshair className="absolute -bottom-[5px] -left-[5px]" />
             <Crosshair className="absolute -bottom-[5px] -right-[5px]" />
@@ -122,7 +122,7 @@ export default function SiteShell({ children }) {
         </div>
 
         {/* Unified architectural footer with the perched black cat & subtle tennis rally */}
-        <footer className="relative z-20 border-t border-[#161822]/[0.14] dark:border-[#DAE2FA]/[0.16] bg-[#F5F0E8]/90 dark:bg-[#070910]/95 backdrop-blur-md transition-colors duration-500">
+        <footer className="relative z-20 border-t border-[#161822]/[0.14] dark:border-[#DAE2FA]/[0.16] bg-[#F5F0E8]/[0.97] dark:bg-[#070910]/[0.97] transition-colors duration-500">
           <div className="relative mx-auto flex w-full max-w-[1200px] flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-x border-[#161822]/[0.14] dark:border-[#DAE2FA]/[0.16] px-5 sm:px-8 py-5">
             <Crosshair className="absolute -top-[5px] -left-[5px]" />
             <Crosshair className="absolute -top-[5px] -right-[5px]" />

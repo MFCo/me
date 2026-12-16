@@ -25,7 +25,7 @@ export default function BlogIndexPage({ posts = [] }) {
       title="Blog — Mariano Cocirio"
       description="Insights on Product Management, Engineering, and Life."
     >
-      <section className="relative bg-[#F5F0E8]/[0.94] dark:bg-[#0A0D16]/[0.95] backdrop-blur-md">
+      <section className="relative bg-[#F5F0E8] dark:bg-[#0A0D16]">
         {/* Header band */}
         <div className="relative flex flex-col sm:flex-row sm:items-end justify-between gap-6 border-b border-[#161822]/[0.14] dark:border-[#DAE2FA]/[0.16] px-5 sm:px-8 py-14 sm:py-20">
           <Crosshair className="absolute -bottom-[5px] -left-[5px]" />

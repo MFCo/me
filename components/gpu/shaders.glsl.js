@@ -25,6 +25,10 @@ uniform vec4 u1; // ptrX, ptrY, orbitX, orbitY
 uniform vec4 u2; // scroll, reading, focus, intro
 uniform vec4 u3; // pulse, pulsePhase, clickX, clickY
 
+const float COURT_COS = 0.91308894;
+const float COURT_SIN = 0.40776045;
+vec3 gD1, gD2, gD3, gD4;
+
 float bayer4(vec2 coord) {
   int x = int(coord.x) & 3;
   int y = int(coord.y) & 3;
@@ -89,15 +93,10 @@ float sdFerrofluid(vec3 p, float t, float fieldH, float pulse) {
   q.y -= ripple;
   float d = sdTorus(q, vec2(rMod, tube));
 
-  vec3 d1 = vec3(cos(t * 0.42) * 0.88, sin(t * 0.78) * 0.24, sin(t * 0.42) * 0.88);
-  vec3 d2 = vec3(cos(t * 0.34 + 2.15) * 0.96, cos(t * 0.64 + 1.0) * 0.28, sin(t * 0.34 + 2.15) * 0.96);
-  vec3 d3 = vec3(cos(-t * 0.48 + 4.1) * 0.78, sin(t * 0.58 + 2.4) * 0.34, sin(-t * 0.48 + 4.1) * 0.78);
-  vec3 d4 = vec3(cos(-t * 0.27 + 5.2) * 1.04, cos(t * 0.51 + 3.6) * 0.16, sin(-t * 0.27 + 5.2) * 1.04);
-
-  d = smin(d, length(p - d1) - 0.17, 0.28);
-  d = smin(d, length(p - d2) - 0.14, 0.26);
-  d = smin(d, length(p - d3) - 0.125, 0.24);
-  d = smin(d, length(p - d4) - 0.105, 0.22);
+  d = smin(d, length(p - gD1) - 0.17, 0.28);
+  d = smin(d, length(p - gD2) - 0.14, 0.26);
+  d = smin(d, length(p - gD3) - 0.125, 0.24);
+  d = smin(d, length(p - gD4) - 0.105, 0.22);
 
   float tension = sin(p.x * 11.0 + t * 0.5) * cos(p.y * 11.0 - t * 0.4) * sin(p.z * 11.0 + t * 0.35);
   return d + tension * (0.008 + abs(fieldH) * 0.012);
@@ -174,8 +173,7 @@ vec2 rallyPoint(float idxIn) {
 }
 
 vec3 courtToWorld(vec2 q, float height) {
-  float ca = cos(0.42), sa = sin(0.42);
-  return vec3(q.x * ca + q.y * sa, -1.26 + height, -q.x * sa + q.y * ca);
+  return vec3(q.x * COURT_COS + q.y * COURT_SIN, -1.26 + height, -q.x * COURT_SIN + q.y * COURT_COS);
 }
 
 vec3 shotPosWorld(vec2 a, vec2 b, float u) {
@@ -233,8 +231,7 @@ float evalCourtFloor(vec3 ro, vec3 rd, float fieldE, float theme, float reading)
   float t = (-1.26 - ro.y) / rd.y;
   if (t <= 0.1 || t > 26.0) return 0.0;
   vec3 hit = ro + rd * t;
-  float ca = cos(0.42), sa = sin(0.42);
-  vec2 q = vec2(hit.x * ca - hit.z * sa, hit.x * sa + hit.z * ca);
+  vec2 q = vec2(hit.x * COURT_COS - hit.z * COURT_SIN, hit.x * COURT_SIN + hit.z * COURT_COS);
 
   float minDim = max(min(u0.x, u0.y), 1.0);
   float aa = max(t * 1.15 / minDim, 0.003);
@@ -345,17 +342,22 @@ void main() {
 
   vec2 bound = intersectSphere(ro, rd, 1.48);
   if (bound.y > bound.x && bound.y > 0.0) {
+    gD1 = vec3(cos(t * 0.42) * 0.88, sin(t * 0.78) * 0.24, sin(t * 0.42) * 0.88);
+    gD2 = vec3(cos(t * 0.34 + 2.15) * 0.96, cos(t * 0.64 + 1.0) * 0.28, sin(t * 0.34 + 2.15) * 0.96);
+    gD3 = vec3(cos(-t * 0.48 + 4.1) * 0.78, sin(t * 0.58 + 2.4) * 0.34, sin(-t * 0.48 + 4.1) * 0.78);
+    gD4 = vec3(cos(-t * 0.27 + 5.2) * 1.04, cos(t * 0.51 + 3.6) * 0.16, sin(-t * 0.27 + 5.2) * 1.04);
+
     float dist = max(bound.x, 0.05);
     bool hit = false;
     float matId = 0.0;
-    for (int i = 0; i < 84; i++) {
+    for (int i = 0; i < 64; i++) {
       vec2 rm = mapScene(ro + rd * dist, toPrism, toFerro, t, fieldH, pulse);
-      if (rm.x < 0.0008) {
+      if (rm.x < 0.0011) {
         hit = true;
         matId = rm.y;
         break;
       }
-      dist += rm.x * 0.72;
+      dist += rm.x * 0.78;
       if (dist > bound.y) break;
     }
 
@@ -368,11 +370,13 @@ void main() {
       vec3 refl = sampleStudio(reflDir, theme);
 
       float ao = 1.0;
-      for (int j = 1; j <= 3; j++) {
-        float stepD = float(j) * 0.055;
-        ao -= (stepD - mapScene(hp + n * stepD, toPrism, toFerro, t, fieldH, pulse).x) * 1.45 / float(j);
+      if (reading < 0.9) {
+        for (int j = 1; j <= 3; j++) {
+          float stepD = float(j) * 0.055;
+          ao -= (stepD - mapScene(hp + n * stepD, toPrism, toFerro, t, fieldH, pulse).x) * 1.45 / float(j);
+        }
+        ao = clamp(ao, 0.35, 1.0);
       }
-      ao = clamp(ao, 0.35, 1.0);
 
       if (matId < 0.5) {
         vec3 rg = refract(rd, n, 1.0 / 1.50);
@@ -414,42 +418,45 @@ void main() {
     }
   }
 
-  if (rd.y < 0.10 && reading < 0.96) {
-    float rallyVis = (1.0 - reading * 0.85) * (1.0 - smoothstep(0.02, 0.10, rd.y));
-    float minDim = max(min(res.x, res.y), 1.0);
+  if (rd.y < 0.06 && reading < 0.96) {
+    vec2 rallyBound = intersectSphere(ro - vec3(0.0, -0.95, 0.0), rd, 3.65);
+    if (rallyBound.y > rallyBound.x && rallyBound.y > 0.0) {
+      float rallyVis = (1.0 - reading * 0.85) * (1.0 - smoothstep(-0.01, 0.06, rd.y));
+      float minDim = max(min(res.x, res.y), 1.0);
 
-    float shotF = t / 1.95;
-    float shotId = floor(shotF);
-    float u = fract(shotF);
-    vec2 pPrev = rallyPoint(shotId - 1.0);
-    vec2 pCur = rallyPoint(shotId);
-    vec2 pNext = rallyPoint(shotId + 1.0);
+      float shotF = t / 1.95;
+      float shotId = floor(shotF);
+      float u = fract(shotF);
+      vec2 pPrev = rallyPoint(shotId - 1.0);
+      vec2 pCur = rallyPoint(shotId);
+      vec2 pNext = rallyPoint(shotId + 1.0);
 
-    float arcAlpha = 0.0;
-    arcAlpha = max(arcAlpha, evalArcSpan(ro, rd, pCur, pNext, 0.0, min(u, 0.70), u, 8, hitDist, minDim));
-    if (u > 0.70) {
-      arcAlpha = max(arcAlpha, evalArcSpan(ro, rd, pCur, pNext, 0.70, u, u, 5, hitDist, minDim));
+      float arcAlpha = 0.0;
+      arcAlpha = max(arcAlpha, evalArcSpan(ro, rd, pCur, pNext, 0.0, min(u, 0.70), u, 6, hitDist, minDim));
+      if (u > 0.70) {
+        arcAlpha = max(arcAlpha, evalArcSpan(ro, rd, pCur, pNext, 0.70, u, u, 4, hitDist, minDim));
+      }
+      float prevStart = max(u - 0.45, 0.0);
+      if (prevStart < 0.70) {
+        arcAlpha = max(arcAlpha, evalArcSpan(ro, rd, pPrev, pCur, prevStart, 0.70, u + 1.0, 5, hitDist, minDim));
+      }
+      arcAlpha = max(arcAlpha, evalArcSpan(ro, rd, pPrev, pCur, max(prevStart, 0.70), 1.0, u + 1.0, 4, hitDist, minDim));
+
+      vec3 rbPos = shotPosWorld(pCur, pNext, u);
+      vec3 toRb = rbPos - ro;
+      float proj = dot(toRb, rd);
+      float ballAlpha = 0.0;
+      if (proj > 0.1 && proj < hitDist) {
+        float dRb = length(toRb - rd * proj);
+        float pxB = max(proj * 1.15 / minDim, 0.0028);
+        ballAlpha = 1.0 - smoothstep(0.022 - pxB, 0.022 + pxB, dRb);
+      }
+
+      vec3 arcCol = mix(vec3(0.92, 1.02, 0.34), vec3(0.24, 0.30, 0.05), theme);
+      vec3 ballCol = mix(vec3(1.15, 1.25, 0.38), vec3(0.32, 0.40, 0.04), theme);
+      col = mix(col, arcCol, arcAlpha * rallyVis * mix(0.82, 0.58, theme));
+      col = mix(col, ballCol, ballAlpha * rallyVis * mix(0.98, 0.92, theme));
     }
-    float prevStart = max(u - 0.45, 0.0);
-    if (prevStart < 0.70) {
-      arcAlpha = max(arcAlpha, evalArcSpan(ro, rd, pPrev, pCur, prevStart, 0.70, u + 1.0, 6, hitDist, minDim));
-    }
-    arcAlpha = max(arcAlpha, evalArcSpan(ro, rd, pPrev, pCur, max(prevStart, 0.70), 1.0, u + 1.0, 5, hitDist, minDim));
-
-    vec3 rbPos = shotPosWorld(pCur, pNext, u);
-    vec3 toRb = rbPos - ro;
-    float proj = dot(toRb, rd);
-    float ballAlpha = 0.0;
-    if (proj > 0.1 && proj < hitDist) {
-      float dRb = length(toRb - rd * proj);
-      float pxB = max(proj * 1.15 / minDim, 0.0028);
-      ballAlpha = 1.0 - smoothstep(0.022 - pxB, 0.022 + pxB, dRb);
-    }
-
-    vec3 arcCol = mix(vec3(0.92, 1.02, 0.34), vec3(0.24, 0.30, 0.05), theme);
-    vec3 ballCol = mix(vec3(1.15, 1.25, 0.38), vec3(0.32, 0.40, 0.04), theme);
-    col = mix(col, arcCol, arcAlpha * rallyVis * mix(0.82, 0.58, theme));
-    col = mix(col, ballCol, ballAlpha * rallyVis * mix(0.98, 0.92, theme));
   }
 
   vec3 basePlain = mix(baseDark, baseLight, theme);

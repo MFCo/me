@@ -11,30 +11,65 @@ export default function BlackCat({ lookLeft = false, onPet }) {
 
   useEffect(() => {
     const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (reduced) return undefined;
+    if (reduced || !ref.current) return undefined;
 
     let rafId = 0;
+    let listening = false;
+
     const onMove = (e) => {
       if (rafId) return;
+      const clientX = e.clientX;
+      const clientY = e.clientY;
       rafId = requestAnimationFrame(() => {
         rafId = 0;
         if (!ref.current) return;
         const rect = ref.current.getBoundingClientRect();
         const cx = rect.left + rect.width * 0.48;
         const cy = rect.top + rect.height * 0.42;
-        const dx = e.clientX - cx;
-        const dy = e.clientY - cy;
+        const dx = clientX - cx;
+        const dy = clientY - cy;
         const dist = Math.hypot(dx, dy) || 1;
         const mag = Math.min(1.05, dist / 220);
-        setPupil({ x: (dx / dist) * mag, y: (dy / dist) * mag * 0.65 });
+        const nx = (dx / dist) * mag;
+        const ny = (dy / dist) * mag * 0.65;
+        setPupil((prev) =>
+          Math.abs(prev.x - nx) < 0.05 && Math.abs(prev.y - ny) < 0.05
+            ? prev
+            : { x: nx, y: ny }
+        );
       });
     };
 
-    window.addEventListener("pointermove", onMove, { passive: true });
-    return () => {
-      if (rafId) cancelAnimationFrame(rafId);
-      window.removeEventListener("pointermove", onMove);
+    const setListening = (active) => {
+      if (active === listening) return;
+      listening = active;
+      if (active) {
+        window.addEventListener("pointermove", onMove, { passive: true });
+      } else {
+        window.removeEventListener("pointermove", onMove);
+        if (rafId) {
+          cancelAnimationFrame(rafId);
+          rafId = 0;
+        }
+      }
     };
+
+    if (typeof IntersectionObserver !== "undefined") {
+      const observer = new IntersectionObserver(
+        (entries) => {
+          setListening(Boolean(entries[0] && entries[0].isIntersecting));
+        },
+        { rootMargin: "120px" }
+      );
+      observer.observe(ref.current);
+      return () => {
+        observer.disconnect();
+        setListening(false);
+      };
+    }
+
+    setListening(true);
+    return () => setListening(false);
   }, []);
 
   useEffect(() => {

@@ -2,7 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { FIELD_WGSL, SCENE_WGSL } from "./shaders.wgsl";
 import { FALLBACK_VERT_GLSL, FALLBACK_FRAG_GLSL } from "./shaders.glsl";
 
-const FIELD_SIZE = 256;
+const FIELD_SIZE = 192;
+const MAX_CANVAS_PIXELS = 1920 * 1080 * 1.1;
 
 function isInteractiveOrText(target) {
   if (!target || typeof target.closest !== "function") return false;
@@ -454,14 +455,29 @@ export default function GpuBackdrop({
       notified: false,
     };
 
-    const readScroll = () => {
-      const maxScroll = Math.max(
-        1,
-        document.documentElement.scrollHeight - window.innerHeight
-      );
-      return Math.min(1, Math.max(0, window.scrollY / maxScroll));
+    // Cached scroll metrics updated on resize/scroll so rAF never triggers forced layout
+    let cachedMaxScroll = 1;
+    let cachedTargetScroll = 0;
+    let cachedCovered = false;
+    let fieldIdleFrames = 0;
+    let frameParity = 0;
+
+    const updateScrollMetrics = () => {
+      const vh = Math.max(1, window.innerHeight);
+      cachedMaxScroll = Math.max(1, document.documentElement.scrollHeight - vh);
+      cachedTargetScroll = Math.min(1, Math.max(0, window.scrollY / cachedMaxScroll));
+      cachedCovered = window.scrollY > vh * 0.96;
     };
-    state.scroll = readScroll();
+
+    const handleScroll = () => {
+      const next = Math.min(1, Math.max(0, window.scrollY / cachedMaxScroll));
+      cachedTargetScroll = next;
+      cachedCovered = window.scrollY > window.innerHeight * 0.96;
+      fieldIdleFrames = 0;
+    };
+
+    updateScrollMetrics();
+    state.scroll = cachedTargetScroll;
     state.prevScroll = state.scroll;
 
     const notify = () => {
@@ -472,11 +488,17 @@ export default function GpuBackdrop({
     };
 
     const resize = () => {
+      updateScrollMetrics();
       if (!engine) return;
-      const baseDpr = Math.min(window.devicePixelRatio || 1, 1.75);
-      currentDpr = Math.max(0.75, baseDpr * qualityScale);
-      const w = Math.max(1, Math.floor(window.innerWidth * currentDpr));
-      const h = Math.max(1, Math.floor(window.innerHeight * currentDpr));
+      const vw = Math.max(1, window.innerWidth);
+      const vh = Math.max(1, window.innerHeight);
+      const baseDpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      const rawPixels = vw * baseDpr * vh * baseDpr;
+      const areaScale =
+        rawPixels > MAX_CANVAS_PIXELS ? Math.sqrt(MAX_CANVAS_PIXELS / rawPixels) : 1;
+      currentDpr = Math.max(0.55, baseDpr * areaScale * qualityScale);
+      const w = Math.max(1, Math.floor(vw * currentDpr));
+      const h = Math.max(1, Math.floor(vh * currentDpr));
       engine.resize(w, h);
     };
 
@@ -492,6 +514,7 @@ export default function GpuBackdrop({
       state.rawPtrV = v;
       state.targetPointerX = u * 2 - 1;
       state.targetPointerY = v * 2 - 1;
+      fieldIdleFrames = 0;
 
       if (state.dragging) {
         const dx = e.clientX - state.lastDragX;
@@ -615,24 +638,14 @@ export default function GpuBackdrop({
         lastTs = now;
         const dt = Math.min(Math.max(rawDt, 0.001), 0.05);
 
-        if (!reducedMotion && rawDt > 0.032 && qualityScale > 0.72) {
-          slowFrames += 1;
-          if (slowFrames > 18) {
-            qualityScale = Math.max(0.72, qualityScale - 0.14);
-            slowFrames = 0;
-            resize();
-          }
-        } else if (slowFrames > 0) {
-          slowFrames -= 1;
-        }
-
         const targetTheme = targetThemeRef.current;
         const targetReading = targetReadingRef.current;
-        const targetScroll = readScroll();
+        const targetScroll = cachedTargetScroll;
         const targetFocus = targetFocusRef.current;
 
         if (pulseQueueRef.current > 0) {
           pulseQueueRef.current = 0;
+          fieldIdleFrames = 0;
           if (!reducedMotion) {
             state.clickU = 0.62;
             state.clickV = 0.56;
@@ -654,6 +667,18 @@ export default function GpuBackdrop({
             engine.render(state, dt, currentDpr, false);
           }
           return;
+        }
+
+        // Ignore tab-switch spikes (>250ms); otherwise step down quickly if < ~40fps
+        if (rawDt > 0.025 && rawDt < 0.25 && qualityScale > 0.5) {
+          slowFrames += 1;
+          if (slowFrames >= 10) {
+            qualityScale = Math.max(0.5, qualityScale - 0.15);
+            slowFrames = 0;
+            resize();
+          }
+        } else if (slowFrames > 0) {
+          slowFrames -= 1;
         }
 
         state.time += dt;
@@ -684,11 +709,30 @@ export default function GpuBackdrop({
         if (state.pulse > 0.0005) {
           state.pulse *= Math.exp(-dt * 1.55);
           state.pulsePhase += dt * 1.1;
+          fieldIdleFrames = 0;
         } else {
           state.pulse = 0;
         }
 
-        engine.render(state, dt, currentDpr, true);
+        // Halve GPU submissions while scrolled under the mostly-opaque lower bands or on /blog
+        // (unless a theme/route/pulse transition is actively running)
+        const transitioning =
+          Math.abs(targetTheme - state.theme) > 0.005 ||
+          Math.abs(targetReading - state.reading) > 0.005 ||
+          state.pulse > 0.01 ||
+          state.intro < 0.99;
+        frameParity = (frameParity + 1) & 1;
+        if (!transitioning && (cachedCovered || state.reading > 0.98) && frameParity === 1) {
+          return;
+        }
+
+        // Skip the ping-pong wave-field pass once resting impulses have fully decayed
+        const stepField = fieldIdleFrames < 95 || state.clickImpulse > 0 || state.ptrSpeed > 0.001;
+        if (stepField) {
+          fieldIdleFrames += 1;
+        }
+
+        engine.render(state, dt, currentDpr, stepField);
 
         // Consume single-frame impulses after stepping the ping-pong field
         state.prevRawPtrU = state.rawPtrU;
@@ -700,7 +744,14 @@ export default function GpuBackdrop({
       rafId = requestAnimationFrame(tick);
     }
 
+    let resizeObserver = null;
+    if (typeof ResizeObserver !== "undefined") {
+      resizeObserver = new ResizeObserver(updateScrollMetrics);
+      resizeObserver.observe(document.documentElement);
+    }
+
     window.addEventListener("resize", resize, { passive: true });
+    window.addEventListener("scroll", handleScroll, { passive: true });
     window.addEventListener("pointermove", handlePointerMove, { passive: true });
     window.addEventListener("pointerdown", handlePointerDown, { passive: true });
     window.addEventListener("pointerup", handlePointerUp, { passive: true });
@@ -714,8 +765,10 @@ export default function GpuBackdrop({
     return () => {
       cancelled = true;
       if (rafId) cancelAnimationFrame(rafId);
+      if (resizeObserver) resizeObserver.disconnect();
       document.documentElement.classList.remove("gpu-grabbing");
       window.removeEventListener("resize", resize);
+      window.removeEventListener("scroll", handleScroll);
       window.removeEventListener("pointermove", handlePointerMove);
       window.removeEventListener("pointerdown", handlePointerDown);
       window.removeEventListener("pointerup", handlePointerUp);
@@ -747,6 +800,7 @@ export default function GpuBackdrop({
       ref={canvasRef}
       aria-hidden="true"
       className="fixed inset-0 z-0 block h-full w-full select-none"
+      style={{ transform: "translateZ(0)", contain: "strict" }}
     />
   );
 }

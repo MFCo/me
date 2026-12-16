@@ -180,7 +180,7 @@ const Post = ({ post }) => {
       title={`${title} — Mariano Cocirio`}
       image={mainImage && urlFor(mainImage).url()}
     >
-      <div className="bg-[#F9F5EE]/95 dark:bg-[#0A0D16]/[0.96] backdrop-blur-md">
+      <div className="bg-[#F9F5EE]/[0.98] dark:bg-[#0A0D16]/[0.98]">
         {/* Top breadcrumb bar */}
         <div className="relative flex items-center justify-between border-b border-[#161822]/[0.14] dark:border-[#DAE2FA]/[0.16] px-5 sm:px-8 py-4">
           <Crosshair className="absolute -bottom-[5px] -left-[5px]" />

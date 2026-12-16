@@ -117,7 +117,7 @@ export default function IndexPage({ posts = [] }) {
 
                 <a
                   href="#connect"
-                  className="inline-flex items-center rounded-full border border-[#161822]/30 dark:border-[#DAE2FA]/30 bg-[#F5F0E8]/75 dark:bg-[#070910]/65 backdrop-blur-sm px-5 py-2.5 text-[13px] font-medium tracking-[-0.01em] text-[#0D0F16] dark:text-[#FFFFFF] transition-colors duration-200 hover:border-[#161822]/60 dark:hover:border-[#F2C8A2]/70"
+                  className="inline-flex items-center rounded-full border border-[#161822]/30 dark:border-[#DAE2FA]/30 bg-[#F5F0E8]/85 dark:bg-[#070910]/75 px-5 py-2.5 text-[13px] font-medium tracking-[-0.01em] text-[#0D0F16] dark:text-[#FFFFFF] transition-colors duration-200 hover:border-[#161822]/60 dark:hover:border-[#F2C8A2]/70"
                 >
                   Get in touch
                 </a>
@@ -133,7 +133,7 @@ export default function IndexPage({ posts = [] }) {
       {/* WRITING BAND */}
       <section
         id="writing"
-        className="relative border-t border-[#161822]/[0.14] dark:border-[#DAE2FA]/[0.16] bg-[#F5F0E8]/[0.92] dark:bg-[#0A0D16]/[0.94] backdrop-blur-md"
+        className="relative border-t border-[#161822]/[0.14] dark:border-[#DAE2FA]/[0.16] bg-[#F5F0E8]/[0.96] dark:bg-[#0A0D16]/[0.97]"
       >
         <Crosshair className="absolute -top-[5px] -left-[5px]" />
         <Crosshair className="absolute -top-[5px] -right-[5px]" />
@@ -223,7 +223,7 @@ export default function IndexPage({ posts = [] }) {
       {/* CONNECT BAND */}
       <section
         id="connect"
-        className="relative bg-[#F5F0E8]/[0.92] dark:bg-[#0A0D16]/[0.94] backdrop-blur-md"
+        className="relative bg-[#F5F0E8]/[0.96] dark:bg-[#0A0D16]/[0.97]"
       >
         <div className="border-b border-[#161822]/[0.14] dark:border-[#DAE2FA]/[0.16] px-5 sm:px-8 py-14 sm:py-20">
           <p className="font-mono text-[11px] uppercase tracking-[0.18em] text-[#4A4F60] dark:text-[#B0B7CC]">

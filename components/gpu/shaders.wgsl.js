@@ -121,6 +121,14 @@ struct VsOut {
 };
 
 const PI: f32 = 3.14159265359;
+const COURT_COS: f32 = 0.91308894;
+const COURT_SIN: f32 = 0.40776045;
+
+// Hoisted per-frame droplet positions (set once per ray entering the bounding sphere)
+var<private> gD1: vec3f;
+var<private> gD2: vec3f;
+var<private> gD3: vec3f;
+var<private> gD4: vec3f;
 
 @vertex
 fn vs_main(@builtin(vertex_index) vid: u32) -> VsOut {
@@ -210,16 +218,10 @@ fn sdFerrofluid(p: vec3f, t: f32, fieldH: f32, pulse: f32) -> f32 {
   q.y = q.y - ripple;
   var d = sdTorus(q, vec2f(rMod, tube));
 
-  // Four poised orbiting mercury droplets seamlessly coalescing with the ring
-  let d1Pos = vec3f(cos(t * 0.42) * 0.88, sin(t * 0.78) * 0.24, sin(t * 0.42) * 0.88);
-  let d2Pos = vec3f(cos(t * 0.34 + 2.15) * 0.96, cos(t * 0.64 + 1.0) * 0.28, sin(t * 0.34 + 2.15) * 0.96);
-  let d3Pos = vec3f(cos(-t * 0.48 + 4.1) * 0.78, sin(t * 0.58 + 2.4) * 0.34, sin(-t * 0.48 + 4.1) * 0.78);
-  let d4Pos = vec3f(cos(-t * 0.27 + 5.2) * 1.04, cos(t * 0.51 + 3.6) * 0.16, sin(-t * 0.27 + 5.2) * 1.04);
-
-  d = smin(d, length(p - d1Pos) - 0.17, 0.28);
-  d = smin(d, length(p - d2Pos) - 0.14, 0.26);
-  d = smin(d, length(p - d3Pos) - 0.125, 0.24);
-  d = smin(d, length(p - d4Pos) - 0.105, 0.22);
+  d = smin(d, length(p - gD1) - 0.17, 0.28);
+  d = smin(d, length(p - gD2) - 0.14, 0.26);
+  d = smin(d, length(p - gD3) - 0.125, 0.24);
+  d = smin(d, length(p - gD4) - 0.105, 0.22);
 
   // Fine organic ferrofluid surface tension modulation (keeps reflections velvety & alive)
   let tension = sin(p.x * 11.0 + t * 0.5) * cos(p.y * 11.0 - t * 0.4) * sin(p.z * 11.0 + t * 0.35);
@@ -335,9 +337,7 @@ fn rallyPoint(idxIn: f32) -> vec2f {
 }
 
 fn courtToWorld(q: vec2f, height: f32) -> vec3f {
-  let ca = cos(0.42);
-  let sa = sin(0.42);
-  return vec3f(q.x * ca + q.y * sa, -1.26 + height, -q.x * sa + q.y * ca);
+  return vec3f(q.x * COURT_COS + q.y * COURT_SIN, -1.26 + height, -q.x * COURT_SIN + q.y * COURT_COS);
 }
 
 // Evaluate exact 3D position along a single shot a -> b for u in [0, 1].
@@ -424,8 +424,7 @@ fn evalCourtFloor(ro: vec3f, rd: vec3f, fieldE: f32, theme: f32, reading: f32) -
   }
   let hit = ro + rd * t;
   // Subtle perspective yaw so the court lines sweep diagonally like an architectural study
-  let ca = cos(0.42); let sa = sin(0.42);
-  let q = vec2f(hit.x * ca - hit.z * sa, hit.x * sa + hit.z * ca);
+  let q = vec2f(hit.x * COURT_COS - hit.z * COURT_SIN, hit.x * COURT_SIN + hit.z * COURT_COS);
 
   let minDim = max(min(su.u0.x, su.u0.y), 1.0);
   let aa = max(t * 1.15 / minDim, 0.003);
@@ -555,20 +554,26 @@ fn fs_main(in: VsOut) -> @location(0) vec4f {
   // Fast bounding-sphere early exit
   let bound = intersectSphere(ro, rd, 1.48);
   if (bound.y > bound.x && bound.y > 0.0) {
+    // Hoist orbital droplet trig outside the raymarch / normal / AO loops
+    gD1 = vec3f(cos(t * 0.42) * 0.88, sin(t * 0.78) * 0.24, sin(t * 0.42) * 0.88);
+    gD2 = vec3f(cos(t * 0.34 + 2.15) * 0.96, cos(t * 0.64 + 1.0) * 0.28, sin(t * 0.34 + 2.15) * 0.96);
+    gD3 = vec3f(cos(-t * 0.48 + 4.1) * 0.78, sin(t * 0.58 + 2.4) * 0.34, sin(-t * 0.48 + 4.1) * 0.78);
+    gD4 = vec3f(cos(-t * 0.27 + 5.2) * 1.04, cos(t * 0.51 + 3.6) * 0.16, sin(-t * 0.27 + 5.2) * 1.04);
+
     var dist = max(bound.x, 0.05);
     let tMax = bound.y;
     var hit = false;
     var matId: f32 = 0.0;
 
-    for (var i: i32 = 0; i < 84; i = i + 1) {
+    for (var i: i32 = 0; i < 64; i = i + 1) {
       let wp = ro + rd * dist;
       let resMap = mapScene(wp, toPrism, toFerro, t, fieldH, pulse);
-      if (resMap.x < 0.0008) {
+      if (resMap.x < 0.0011) {
         hit = true;
         matId = resMap.y;
         break;
       }
-      dist = dist + resMap.x * 0.72;
+      dist = dist + resMap.x * 0.78;
       if (dist > tMax) {
         break;
       }
@@ -583,14 +588,16 @@ fn fs_main(in: VsOut) -> @location(0) vec4f {
       let reflDir = reflect(rd, n);
       let refl = sampleStudio(reflDir, theme);
 
-      // Soft 3-tap AO for grounded contact where droplets approach the ring
+      // Soft 3-tap AO (skipped when heavily dimmed on /blog reading routes)
       var ao: f32 = 1.0;
-      for (var j: i32 = 1; j <= 3; j = j + 1) {
-        let stepD = f32(j) * 0.055;
-        let sd = mapScene(hp + n * stepD, toPrism, toFerro, t, fieldH, pulse).x;
-        ao = ao - (stepD - sd) * 1.45 / f32(j);
+      if (reading < 0.9) {
+        for (var j: i32 = 1; j <= 3; j = j + 1) {
+          let stepD = f32(j) * 0.055;
+          let sd = mapScene(hp + n * stepD, toPrism, toFerro, t, fieldH, pulse).x;
+          ao = ao - (stepD - sd) * 1.45 / f32(j);
+        }
+        ao = clamp(ao, 0.35, 1.0);
       }
-      ao = clamp(ao, 0.35, 1.0);
 
       if (matId < 0.5) {
         // Beveled optical-glass crystal octahedron prism reflecting dusk/dawn light
@@ -637,44 +644,47 @@ fn fs_main(in: VsOut) -> @location(0) vec4f {
   }
 
   // Subtle 3D airborne rally ball & vertex-pinned 3D parabolic trajectory (no floor reflection)
-  if (rd.y < 0.10 && reading < 0.96) {
-    let rallyVis = (1.0 - reading * 0.85) * (1.0 - smoothstep(0.02, 0.10, rd.y));
-    let minDim = max(min(res.x, res.y), 1.0);
+  if (rd.y < 0.06 && reading < 0.96) {
+    let rallyBound = intersectSphere(ro - vec3f(0.0, -0.95, 0.0), rd, 3.65);
+    if (rallyBound.y > rallyBound.x && rallyBound.y > 0.0) {
+      let rallyVis = (1.0 - reading * 0.85) * (1.0 - smoothstep(-0.01, 0.06, rd.y));
+      let minDim = max(min(res.x, res.y), 1.0);
 
-    let shotF = t / 1.95;
-    let shotId = floor(shotF);
-    let u = fract(shotF);
-    let pPrev = rallyPoint(shotId - 1.0);
-    let pCur = rallyPoint(shotId);
-    let pNext = rallyPoint(shotId + 1.0);
+      let shotF = t / 1.95;
+      let shotId = floor(shotF);
+      let u = fract(shotF);
+      let pPrev = rallyPoint(shotId - 1.0);
+      let pCur = rallyPoint(shotId);
+      let pNext = rallyPoint(shotId + 1.0);
 
-    // Split strictly at the exact bounce vertex (u = 0.70) and strike vertex (u = 0.0)
-    var arcAlpha: f32 = 0.0;
-    arcAlpha = max(arcAlpha, evalArcSpan(ro, rd, pCur, pNext, 0.0, min(u, 0.70), u, 8, hitDist, minDim));
-    if (u > 0.70) {
-      arcAlpha = max(arcAlpha, evalArcSpan(ro, rd, pCur, pNext, 0.70, u, u, 5, hitDist, minDim));
+      // Split strictly at the exact bounce vertex (u = 0.70) and strike vertex (u = 0.0)
+      var arcAlpha: f32 = 0.0;
+      arcAlpha = max(arcAlpha, evalArcSpan(ro, rd, pCur, pNext, 0.0, min(u, 0.70), u, 6, hitDist, minDim));
+      if (u > 0.70) {
+        arcAlpha = max(arcAlpha, evalArcSpan(ro, rd, pCur, pNext, 0.70, u, u, 4, hitDist, minDim));
+      }
+      // Trailing portion of previous shot (fades smoothly to zero after ~1.45 shots total)
+      let prevStart = max(u - 0.45, 0.0);
+      if (prevStart < 0.70) {
+        arcAlpha = max(arcAlpha, evalArcSpan(ro, rd, pPrev, pCur, prevStart, 0.70, u + 1.0, 5, hitDist, minDim));
+      }
+      arcAlpha = max(arcAlpha, evalArcSpan(ro, rd, pPrev, pCur, max(prevStart, 0.70), 1.0, u + 1.0, 4, hitDist, minDim));
+
+      let rbPos = shotPosWorld(pCur, pNext, u);
+      let toRb = rbPos - ro;
+      let proj = dot(toRb, rd);
+      var ballAlpha: f32 = 0.0;
+      if (proj > 0.1 && proj < hitDist) {
+        let dRb = length(toRb - rd * proj);
+        let pxB = max(proj * 1.15 / minDim, 0.0028);
+        ballAlpha = 1.0 - smoothstep(0.022 - pxB, 0.022 + pxB, dRb);
+      }
+
+      let arcCol = mix(vec3f(0.92, 1.02, 0.34), vec3f(0.24, 0.30, 0.05), theme);
+      let ballCol = mix(vec3f(1.15, 1.25, 0.38), vec3f(0.32, 0.40, 0.04), theme);
+      col = mix(col, arcCol, arcAlpha * rallyVis * mix(0.82, 0.58, theme));
+      col = mix(col, ballCol, ballAlpha * rallyVis * mix(0.98, 0.92, theme));
     }
-    // Trailing portion of previous shot (fades smoothly to zero after ~1.45 shots total)
-    let prevStart = max(u - 0.45, 0.0);
-    if (prevStart < 0.70) {
-      arcAlpha = max(arcAlpha, evalArcSpan(ro, rd, pPrev, pCur, prevStart, 0.70, u + 1.0, 6, hitDist, minDim));
-    }
-    arcAlpha = max(arcAlpha, evalArcSpan(ro, rd, pPrev, pCur, max(prevStart, 0.70), 1.0, u + 1.0, 5, hitDist, minDim));
-
-    let rbPos = shotPosWorld(pCur, pNext, u);
-    let toRb = rbPos - ro;
-    let proj = dot(toRb, rd);
-    var ballAlpha: f32 = 0.0;
-    if (proj > 0.1 && proj < hitDist) {
-      let dRb = length(toRb - rd * proj);
-      let pxB = max(proj * 1.15 / minDim, 0.0028);
-      ballAlpha = 1.0 - smoothstep(0.022 - pxB, 0.022 + pxB, dRb);
-    }
-
-    let arcCol = mix(vec3f(0.92, 1.02, 0.34), vec3f(0.24, 0.30, 0.05), theme);
-    let ballCol = mix(vec3f(1.15, 1.25, 0.38), vec3f(0.32, 0.40, 0.04), theme);
-    col = mix(col, arcCol, arcAlpha * rallyVis * mix(0.82, 0.58, theme));
-    col = mix(col, ballCol, ballAlpha * rallyVis * mix(0.98, 0.92, theme));
   }
 
   // Calm readability veil on /blog and /blog/[slug], plus gentle scroll dim on writing rows
